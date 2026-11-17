@@ -1,0 +1,24 @@
+{
+  "name": "pet-meds",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled --var DEV:1 --port 8787",
+    "db:local": "wrangler d1 migrations apply pet-meds --local",
+    "db:remote": "wrangler d1 migrations apply pet-meds --remote",
+    "deploy": "bash scripts/deploy.sh",
+    "vapid": "node scripts/gen-vapid.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "^4.160.1"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0",
+    "@block65/webcrypto-web-push": "^2.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261110.1": true
+  },
+  "private": true
+}

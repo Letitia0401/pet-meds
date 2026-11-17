@@ -1,0 +1,22 @@
+name = "pet-meds"
+main = "src/worker.js"
+compatibility_date = "2026-10-01"
+
+# 每分鐘檢查一次有沒有該發的提醒
+[triggers]
+crons = ["* * * * *"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/manifest.webmanifest"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pet-meds"
+database_id = "760ad971-a583-401f-8d8a-55586e4661c6"
+preview_database_id = "local-dev"   # 本機開發用的資料庫
+
+[vars]
+DEV = "0"
