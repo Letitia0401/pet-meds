@@ -287,6 +287,12 @@ export async function handleHealth(env, url, { h, me, path, method, body }) {
     const { results: doseRows } = await db.prepare(
       `SELECT d.med_id, d.slot, d.status FROM doses d JOIN meds m ON m.id = d.med_id WHERE m.pet_id = ? AND d.slot >= ?`
     ).bind(pet.id, from + 'T').all();
+    const { results: doseLog } = await db.prepare(`
+      SELECT d.slot, d.status, d.amount, d.done_at, d.note, COALESCE(d.caregiver, mb.nickname) AS nickname, m.name, f.unit
+      FROM doses d JOIN meds m ON m.id = d.med_id LEFT JOIN dosage_forms f ON f.id = m.form_id
+      LEFT JOIN members mb ON mb.id = d.member_id
+      WHERE m.pet_id = ? AND d.slot >= ? AND d.slot < ? AND d.status IN ('given', 'skipped')
+      ORDER BY d.slot DESC`).bind(pet.id, from + 'T', today + 'U').all();
     const doseMap = new Map(doseRows.map((d) => [d.med_id + '|' + d.slot, d.status]));
     const meds = medRows.map((r) => {
       const med = parseMed(r);
@@ -319,7 +325,7 @@ export async function handleHealth(env, url, { h, me, path, method, body }) {
     return json({
       household: h.name, generated: today, from, days,
       pet: { name: pet.name, species: pet.species, photo: pet.photo },
-      meds, care: care.results,
+      meds, doseLog, care: care.results,
       symptoms: symptoms.results.map((s) => ({ ...s, tags: JSON.parse(s.tags) })),
       visits: visitList, visits_in_range: visits.results.length > 0,
     });

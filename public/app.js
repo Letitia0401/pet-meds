@@ -1,3 +1,4 @@
+import { installTrips, loadTrips, viewTrips, startGuest, renderGuest, tripActions } from './trips.js';
 // 毛孩照護網 — 前端
 import { install as installHealth, viewPet, viewSummary, loadHealth, alertBanners, healthActions } from '/health.js';
 import { install as installLife, viewWalks, viewPlaces, loadWalks, loadPlaces, loadLife, lifeTab, lifeActions, ageText } from '/life.js';
@@ -85,6 +86,13 @@ const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in win
 
 // ---------- 啟動 ----------
 async function boot() {
+  const guest = new URLSearchParams(location.search).get('care');
+  if (guest) return startGuest(guest);
+  const demo = new URLSearchParams(location.search);
+  if (sessionStorage.getItem('pm.preview') && demo.has('demoTrip') && demo.has('demoGuest')) {
+    sessionStorage.setItem('pm.demoTrip', JSON.stringify({ id: demo.get('demoTrip'), token: demo.get('demoGuest') }));
+    history.replaceState(null, '', '/');
+  }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'refresh') refresh(); });
@@ -162,6 +170,7 @@ async function refresh() {
   try {
     state.data = { ...state.data, ...(await api('/bootstrap')) };
     if (state.view === 'today') await loadDay();
+    if (state.view === 'care') await loadTrips();
     if (state.view === 'history') await loadHistory();
     if (state.view === 'pet') await (state.petTab === 'life' ? loadLife() : loadHealth());
     if (state.view === 'walks') await loadWalks();
@@ -227,9 +236,10 @@ function renderJoin(houseName) {
 
 // ---------- 主畫面 ----------
 function render() {
+  if (renderGuest()) return;
   applyAppName();
   if ((state.view === 'pet' || state.view === 'summary') && !petById(state.petId)) state.view = 'pets';
-  const views = { today: viewToday, pets: viewPets, walks: viewWalks, places: viewPlaces, history: viewHistory, settings: viewSettings, pet: viewPet, summary: viewSummary };
+  const views = { today: viewToday, pets: viewPets, walks: viewWalks, places: viewPlaces, history: viewHistory, settings: viewSettings, pet: viewPet, summary: viewSummary, care: viewTrips, more: viewMore };
   let html;
   try { html = views[state.view](); } catch (e) {
     // 畫面出錯時不要整片空白：顯示錯誤，還能切到其他分頁
@@ -239,9 +249,23 @@ function render() {
   $('#app').innerHTML = html + tabsHtml();
 }
 function tabsHtml() {
-  const t = [['today', '🏠', '首頁'], ['pets', '🐶', '毛孩'], ['walks', '🦮', '散步'], ['places', '📍', '地點'], ['history', '📖', '紀錄'], ['settings', '⚙️', '設定']];
-  return `<div class="tabs"><nav>${t.map(([k, ic, l]) =>
-    `<button data-act="tab" data-v="${k}" class="${state.view === k || (k === 'pets' && ['pet', 'summary'].includes(state.view)) ? 'on' : ''}" aria-label="${l}"><span class="ic">${ic}</span><span class="lb">${l}</span></button>`).join('')}</nav></div>`;
+  const tabs = [
+    ['today', '🏠', '首頁', ['today']],
+    ['pets', '🐶', '毛孩', ['pets', 'pet', 'summary']],
+    ['care', '🧳', '外出照護', ['care']],
+    ['history', '📖', '紀錄', ['history']],
+    ['more', '⋯', '更多', ['more', 'walks', 'places', 'settings']],
+  ];
+  return `<div class="tabs"><nav aria-label="主要功能">${tabs.map(([key, icon, label, views]) => {
+    const selected = views.includes(state.view);
+    return `<button data-act="tab" data-v="${key}" class="${selected ? 'on' : ''}" ${selected ? 'aria-current="page"' : ''} aria-label="${label}"><span class="ic" aria-hidden="true">${icon}</span><span class="lb">${label}</span></button>`;
+  }).join('')}</nav></div>`;
+}
+
+function viewMore() {
+  const items = [['walks', '🦮', '散步'], ['places', '📍', '地點'], ['settings', '⚙️', '設定']];
+  return `<div class="top"><h1>更多</h1></div><div class="care-card more-menu">${items.map(([key, icon, label]) =>
+    `<button data-act="tab" data-v="${key}"><span><span aria-hidden="true">${icon}</span> ${label}</span><span aria-hidden="true">›</span></button>`).join('')}</div>`;
 }
 
 const petById = (id) => state.data.pets.find((p) => p.id === id);
@@ -255,9 +279,25 @@ function avatar(pet, cls = '') {
 }
 
 async function loadDay() {
-  const [day, todos] = await Promise.all([api('/day?date=' + state.date), api('/todos?date=' + state.date).catch(() => null)]);
+  const [day, todos, care] = await Promise.all([
+    api('/day?date=' + state.date),
+    api('/todos?date=' + state.date).catch(() => null),
+    state.date === state.data.today ? api('/care-trips/active').catch(() => null) : null,
+  ]);
+  state.activeCare = care?.trips ?? [];
   state.day = day;
   state.todos = todos;
+}
+
+function activeCareCards() {
+  const when = (slot) => slot.slice(0, 10) === state.data.today ? (slot.slice(11) || '今天') : slot.slice(5, 10).replace('-', '/') + ' ' + slot.slice(11);
+  return (state.activeCare || []).map((trip) => `<section class="care-card home-care">
+    <div class="care-section"><h2>🧳 ${esc(trip.pet_name)}的外出照護</h2>
+      <button class="btn sm ghost" data-act="care-home-open" data-id="${esc(trip.id)}">查看清單</button></div>
+    <p><strong>${esc(trip.caregiver)}</strong> 正在照顧 · 今日 ${trip.today_open ? trip.today_open + ' 項待回報' : '無待回報'}</p>
+    ${trip.outstanding ? `<p class="home-care-due">已到時間，尚未回報 · ${when(trip.outstanding.slot)} ${esc(trip.outstanding.title)}${trip.overdue > 1 ? `，共 ${trip.overdue} 項` : ''}</p>` : ''}
+    ${trip.next ? `<p>下一項 · ${when(trip.next.slot)} ${esc(trip.next.title)}</p>` : ''}
+  </section>`).join('');
 }
 
 function viewToday() {
@@ -277,16 +317,18 @@ function viewToday() {
   let lowStock = '';
   for (const m of state.data.meds.filter((m) => m.days_left != null && m.days_left <= state.data.household.low_stock_days)) {
     const pet = petById(m.pet_id);
-    lowStock += `<div class="banner">📦 <div><b>${esc(pet?.name)}</b> 的「${esc(m.name)}」剩 ${num(m.stock)} ${esc(formById(m.form_id).unit)}，約 ${Math.floor(m.days_left)} 天份</div><button class="btn sm" data-act="refill" data-id="${m.id}">補貨</button></div>`;
+    lowStock += `<div class="banner">📦 <div><b>${esc(pet?.name)}</b> 的「${esc(m.name)}」剩 ${num(m.stock)} ${esc(formById(m.form_id).unit)}，${m.stock < 0 ? '庫存需盤點' : `約 ${Math.floor(m.days_left)} 天份`}</div><button class="btn sm" data-act="refill" data-id="${m.id}">補貨</button></div>`;
   }
 
+  const doses = rows.filter((r) => r.kind === 'dose');
+  const regular = rows.filter((r) => r.kind !== 'dose');
   let list;
   if (!state.data.pets.length) {
     list = `<div class="empty"><div class="big">🐶🐱</div><p>先新增一隻毛孩，開始照顧牠吧！</p><button class="btn" data-act="pet-new">新增毛孩</button></div>`;
-  } else if (!rows.length) {
+  } else if (!regular.length) {
     list = `<div class="todo-empty">🌿 ${rel || md}沒有待辦<br><small>可以加「帶去散步」「買乾糧」這類要記得的事</small></div>`;
   } else {
-    list = `<div class="todo-card">${rows.map(todoRow).join('')}</div>`;
+    list = `<div class="todo-card">${regular.map(todoRow).join('')}</div>`;
   }
   const pct = rows.length ? done / rows.length : 0;
   return `
@@ -294,7 +336,12 @@ function viewToday() {
       <div style="flex:1"><div class="sub">${esc(state.data.household.name)}</div><h1>${greeting()}，${esc(state.data.me.nickname)}</h1></div>
       <button class="icon-btn" data-act="notifs" aria-label="通知紀錄">🔔${state.hasUnread ? '<span class="dot"></span>' : ''}</button>
     </div>
+    ${isToday ? activeCareCards() : ''}
     ${banners}
+    <div class="home-h-row"><h3 class="home-h">💊 ${isToday ? '今日用藥' : md + ' 用藥'}</h3>
+    </div>
+    ${doses.length ? `<div class="todo-card">${doses.map(todoRow).join('')}</div>` : '<div class="todo-empty">這天沒有用藥排程</div>'}
+    ${isToday && lowStock ? `<h3 class="home-h">📦 補藥待辦</h3>${lowStock}` : ''}
     <div class="home-h-row">
       <h3 class="home-h">📝 ${isToday ? '今日待辦' : `${rel || md} 的待辦`}</h3>
       ${rows.length ? `<span class="todo-count ${done === rows.length ? 'all' : ''}">${done === rows.length ? '全部完成 🎉' : `${done}/${rows.length}`}</span>` : ''}
@@ -307,7 +354,7 @@ function viewToday() {
     </div>
     ${rows.length ? `<div class="todo-bar"><i style="width:${pct * 100}%"></i></div>` : ''}
     ${list}
-    ${isToday ? petCards() + upcoming(alertBanners(), lowStock) + dailyTip() : ''}
+    ${isToday ? petCards() + upcoming(alertBanners(), '') + dailyTip() : ''}
     ${state.data.dev ? `<div style="text-align:center;margin-top:20px"><button class="btn sm plain" data-act="dev-tick">🛠 開發用：立刻檢查提醒</button></div>` : ''}
   `;
 }
@@ -340,11 +387,11 @@ function todoRow(r) {
     if (it.status === 'given') meta = `✓ ${esc(it.nickname || '有人')} ${it.done_at ? tm(it.done_at) : ''} 餵了`;
     else if (it.status === 'skipped') meta = `已略過（${esc(it.nickname || '')}）`;
     else if (r.late) { const mins = slotMinutes(state.day.now) - slotMinutes(it.slot); meta = mins >= 60 ? `過了 ${Math.floor(mins / 60)} 小時 ${mins % 60} 分` : `過了 ${mins} 分鐘`; }
-    else meta = med.notes ? esc(med.notes) : `${num(med.dose)} ${esc(form.unit)}`;
+    else meta = med.notes ? esc(med.notes) : '待給藥';
     return `<div class="td-row ${r.done ? 'done' : ''} ${r.late ? 'late' : ''} ${it.status === 'skipped' ? 'skipped' : ''}" id="d-${it.med_id}-${it.slot.replace(':', '')}">
       <button class="td-check" data-act="dose" data-s="${r.done ? 'pending' : 'given'}" ${key} aria-label="${r.done ? '復原' : '餵好了'}">${r.done ? '✓' : ''}</button>
       <div class="td-main"><div class="td-title">${form.emoji} ${esc(pet?.name || '')} ${esc(med.name)}</div>
-        <div class="td-meta"><span class="td-time">${it.time}</span>${meta}</div></div>
+        <div class="td-meta"><span class="td-time">${it.time}</span>${num(med.dose)} ${esc(form.unit)} · ${meta}${it.note ? ` · ${esc(it.note)}` : ''}</div></div>
       ${!r.done ? `<button class="more-btn" data-act="dose-more" ${key} aria-label="更多">⋯</button>` : ''}
     </div>`;
   }
@@ -704,7 +751,7 @@ function refillSheet(id) {
   const f = formById(m.form_id);
   sheet(`
     <div class="sheet-top"><h2>${f.emoji} ${esc(m.name)} 庫存</h2></div>
-    <p style="margin-top:0">目前剩 <b>${m.stock != null ? num(m.stock) : '—'} ${esc(f.unit)}</b>${m.days_left != null ? `，大約 ${Math.floor(m.days_left)} 天份` : ''}</p>
+    <p style="margin-top:0">目前剩 <b>${m.stock != null ? num(m.stock) : '—'} ${esc(f.unit)}</b>${m.days_left != null ? `，大${m.stock < 0 ? '庫存需盤點' : `約 ${Math.floor(m.days_left)} 天份`}` : ''}</p>
     <div class="field"><label>買了多少？</label>
       <div class="row"><input class="input" type="number" inputmode="decimal" step="0.25" min="0" id="rf-amt" placeholder="例：30"><span style="flex:none;font-weight:700">${esc(f.unit)}</span></div></div>
     <div class="row" style="margin-bottom:10px">
@@ -984,11 +1031,13 @@ function doseMenu(med_id, slot) {
     <div class="sheet-top">${avatar(pet, 'sm')}<h2>${esc(pet?.name)}・${esc(med.name)}</h2></div>
     <p style="margin-top:0;color:var(--ink-soft)">${slot.slice(5, 10).replace('-', '/')} ${slot.slice(11)} 這一次</p>
     <button class="btn block" data-act="dose" data-s="given" data-med="${med_id}" data-slot="${slot}">✓ 已經餵了</button>
+    <label class="care-meta" for="dose-note">略過原因（選填）</label><input id="dose-note" class="input" maxlength="500" placeholder="記在回診摘要">
     <button class="btn block plain" style="margin-top:10px" data-act="dose" data-s="skipped" data-med="${med_id}" data-slot="${slot}">略過這次（不扣庫存）</button>
   `);
 }
 
 async function setDose(med_id, slot, status) {
+  const note = status === 'skipped' ? $('#dose-note')?.value || '' : '';
   const it = state.day?.items.find((i) => i.med_id === med_id && i.slot === slot);
   const prev = it && { ...it };
   const pendingBefore = pendingCount();
@@ -1001,11 +1050,12 @@ async function setDose(med_id, slot, status) {
     el?.classList.add('pop');
   }
   try {
-    await api('/doses', { method: 'POST', body: { med_id, slot, status } });
+    const result = await api('/doses', { method: 'POST', body: { med_id, slot, status, note } });
     const med = medById(med_id);
     const day = state.date;
     await refresh();
     // 以伺服器最新資料判斷：這一按讓今天全部完成才慶祝
+    if (result.unchanged) return toast('這劑已更新，請查看最新紀錄');
     const allDone = status !== 'pending' && pendingBefore > 0 && day === state.data.today
       && state.date === day && pendingCount() === 0;
     if (allDone) celebrate();
@@ -1019,7 +1069,9 @@ async function setDose(med_id, slot, status) {
 
 // ---------- 事件 ----------
 const actions = {
+  ...tripActions,
   async tab({ v }) {
+    if (v === 'care') { try { await loadTrips(); } catch (e) { return toast(e.message); } }
     state.view = v;
     if (v === 'today') { state.date = state.data.today; await loadDay(); }
     if (v === 'history') { state.history = null; render(); await loadHistory(); }
@@ -1138,6 +1190,10 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.dataset.changeAct === 'care-select') {
+    actions['care-select']({ id: el.value });
+    return;
+  }
   if (el.id === 'theme-sat') { render(); return; }
   if (el.matches('input[type=checkbox][data-act]')) actions[el.dataset.act]?.(el.dataset, el);
   if (el.id === 'st-name' || el.id === 'st-low') {
@@ -1150,10 +1206,11 @@ document.addEventListener('change', (e) => {
   }
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-setInterval(() => { if (document.visibilityState === 'visible' && !$('.sheet') && state.view === 'today') refresh(); }, 30000);
+setInterval(() => { if (document.visibilityState === 'visible' && !$('.sheet') && ['today', 'care'].includes(state.view)) refresh(); }, 30000);
 
 const ctx = { $, $$, esc, num, api, toast, state, sheet, closeSheet, render, avatar, petById, formById, medItem, speciesEmoji, refresh, WEEK, lifeTab, loadLife, ageText };
 installHealth(ctx);
 installLife(ctx);
 installHome(ctx);
+installTrips(ctx);
 boot();

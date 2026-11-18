@@ -21,10 +21,10 @@ function cleanTodo(b, petIds) {
     date: isDate(b.date) ? b.date : ymd(taipei()),
   };
 }
-const parse = (t) => ({ ...t, times: JSON.parse(t.times), weekdays: JSON.parse(t.weekdays) });
+export const parse = (t) => ({ ...t, times: JSON.parse(t.times), weekdays: JSON.parse(t.weekdays) });
 
 /** 這個待辦在某一天有沒有要做 */
-function occursOn(t, d) {
+export function occursOn(t, d) {
   if (t.repeat === 'none') return t.date === d;
   if (d < t.date) return false;
   if (t.repeat === 'daily') return true;
@@ -33,7 +33,7 @@ function occursOn(t, d) {
   const last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).getUTCDate();
   return dt.getUTCDate() === Math.min(t.monthday, last); // 31 號在小月就算月底
 }
-const slotsOf = (t, d) => (t.times.length ? t.times.map((x) => `${d}T${x}`) : [d]);
+export const slotsOf = (t, d) => (t.times.length ? t.times.map((x) => `${d}T${x}`) : [d]);
 
 export async function handleTodos(env, url, { h, me, path, method, body }) {
   const db = env.DB;
@@ -44,7 +44,7 @@ export async function handleTodos(env, url, { h, me, path, method, body }) {
     const date = isDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today;
     const { results } = await db.prepare('SELECT * FROM todos WHERE household_id = ? AND active = 1 ORDER BY created_at').bind(h.id).all();
     const defs = results.map(parse);
-    const { results: done } = await db.prepare(`SELECT d.*, mb.nickname FROM todo_done d LEFT JOIN members mb ON mb.id = d.member_id
+    const { results: done } = await db.prepare(`SELECT d.*, COALESCE(d.caregiver, mb.nickname) AS nickname FROM todo_done d LEFT JOIN members mb ON mb.id = d.member_id
       WHERE d.household_id = ? AND (substr(d.slot, 1, 10) = ? OR d.todo_id IN (SELECT id FROM todos WHERE household_id = ? AND repeat = 'none' AND active = 1))`)
       .bind(h.id, date, h.id).all();
     const doneMap = new Map(done.map((x) => [x.todo_id + '|' + x.slot, x]));
@@ -93,7 +93,7 @@ export async function handleTodos(env, url, { h, me, path, method, body }) {
     if (!own) return fail('找不到這個待辦', 404);
     if (body.done) {
       await db.prepare(`INSERT INTO todo_done (todo_id, household_id, slot, member_id, done_at) VALUES (?,?,?,?,?)
-        ON CONFLICT(todo_id, slot) DO UPDATE SET member_id = excluded.member_id, done_at = excluded.done_at`).bind(m[1], h.id, slot, me?.id || null, nowIso()).run();
+        ON CONFLICT(todo_id, slot) DO NOTHING`).bind(m[1], h.id, slot, me?.id || null, nowIso()).run();
     } else {
       await db.prepare('DELETE FROM todo_done WHERE todo_id = ? AND slot = ?').bind(m[1], slot).run();
     }

@@ -1,4 +1,6 @@
 // 寵物吃藥通知系統 — Cloudflare Worker（API + 每分鐘排程推播）
+import { recordDose } from './doses.js';
+import { handleTrips } from './trips.js';
 import { notifyHousehold } from './push.js';
 
 import {
@@ -14,7 +16,8 @@ import { handleAdvisor, aiProvider } from './advisor.js';
 export { slotsForDate };
 
 async function checkLowStock(env, med, household) {
-  const m = med.times ? med : parseMed(med);
+  if (!med) return;
+  const m = Array.isArray(med.times) ? med : parseMed(med);
   const left = daysLeft(m);
   if (left == null || m.low_stock_notified) return;
   if (left <= household.low_stock_days) {
@@ -189,12 +192,18 @@ async function handleApi(req, env, url) {
     return json({ token, member: m });
   }
 
+  if (path.startsWith('/care-guest/')) return handleTrips(env, { path, method, body, guest: req.headers.get('x-care-token'), checkLowStock });
   const h = await auth(req, env);
   if (!h) return fail('連結無效或已重設，請向家人要新的分享連結', 401);
   const memberId = req.headers.get('x-member');
   const me = memberId
     ? await db.prepare('SELECT * FROM members WHERE id = ? AND household_id = ?').bind(memberId, h.id).first()
     : null;
+
+  if (path === '/care-trips' || path.startsWith('/care-trips/')) {
+    if (!me) return fail('請先選擇家庭成員', 403);
+    return handleTrips(env, { path, method, body, h, me });
+  }
 
   // 加入家庭
   if (path === '/join' && method === 'POST') {
@@ -326,7 +335,7 @@ async function handleApi(req, env, url) {
       `SELECT m.* FROM meds m JOIN pets p ON p.id = m.pet_id WHERE m.household_id = ? AND p.archived = 0 AND m.active = 1`
     ).bind(h.id).all();
     const { results: doseRows } = await db.prepare(
-      `SELECT d.*, mb.nickname FROM doses d LEFT JOIN members mb ON mb.id = d.member_id
+      `SELECT d.*, COALESCE(d.caregiver, mb.nickname) AS nickname FROM doses d LEFT JOIN members mb ON mb.id = d.member_id
         WHERE d.household_id = ? AND d.slot >= ? AND d.slot < ?`
     ).bind(h.id, date + 'T', date + 'U').all();
     const doseMap = new Map(doseRows.map((d) => [d.med_id + '|' + d.slot, d]));
@@ -337,7 +346,7 @@ async function handleApi(req, env, url) {
         const d = doseMap.get(med.id + '|' + slot);
         items.push({
           med_id: med.id, pet_id: med.pet_id, slot, time: slot.slice(11),
-          status: d?.status || 'pending', nickname: d?.nickname || null, done_at: d?.done_at || null,
+          status: d?.status || 'pending', nickname: d?.nickname || null, done_at: d?.done_at || null, note: d?.note || '',
           reminders_sent: d?.reminders_sent || 0,
         });
       }
@@ -352,22 +361,10 @@ async function handleApi(req, env, url) {
     if (!['given', 'skipped', 'pending'].includes(status)) return fail('狀態錯誤');
     const med = await db.prepare('SELECT * FROM meds WHERE id = ? AND household_id = ?').bind(body.med_id, h.id).first();
     if (!med || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(body.slot || '')) return fail('找不到這筆給藥');
-    const existing = await db.prepare('SELECT * FROM doses WHERE med_id = ? AND slot = ?').bind(med.id, body.slot).first();
-    const prevAmount = existing?.status === 'given' ? existing.amount || 0 : 0;
-    const newAmount = status === 'given' ? med.dose : 0;
-    const delta = newAmount - prevAmount; // 庫存要扣掉的量
-    const stmts = [
-      db.prepare(`INSERT INTO doses (id, household_id, med_id, slot, status, amount, member_id, done_at, reminders_sent)
-                  VALUES (?,?,?,?,?,?,?,?, 99)
-                  ON CONFLICT (med_id, slot) DO UPDATE SET status = excluded.status, amount = excluded.amount,
-                  member_id = excluded.member_id, done_at = excluded.done_at`)
-        .bind(uid(), h.id, med.id, body.slot, status, newAmount, status === 'pending' ? null : me?.id || null,
-          status === 'pending' ? null : nowIso()),
-    ];
-    if (med.stock != null && delta !== 0) {
-      stmts.push(db.prepare('UPDATE meds SET stock = MAX(0, stock - ?) WHERE id = ?').bind(delta, med.id));
-    }
-    await db.batch(stmts);
+    if (!me) return fail('請先選擇家庭成員', 403);
+    if (!slotsForDate(parseMed(med), body.slot.slice(0, 10)).includes(body.slot)) return fail('這次用藥不在目前排程', 409);
+    const saved = await recordDose(db, med, body.slot, status, { member: me.id, note: String(body.note ?? '').trim().slice(0, 500) });
+    if (!saved) return json({ ok: true, unchanged: true });
     await checkLowStock(env, await db.prepare('SELECT * FROM meds WHERE id = ?').bind(med.id).first(), h);
     return json({ ok: true });
   }
@@ -377,7 +374,7 @@ async function handleApi(req, env, url) {
     const pet = url.searchParams.get('pet');
     const before = url.searchParams.get('before') || '9999';
     const { results } = await db.prepare(
-      `SELECT d.slot, d.status, d.amount, d.done_at, mb.nickname, m.name AS med_name, m.pet_id, f.unit, f.emoji
+      `SELECT d.slot, d.status, d.amount, d.done_at, COALESCE(d.caregiver, mb.nickname) AS nickname, m.name AS med_name, m.pet_id, f.unit, f.emoji
          FROM doses d JOIN meds m ON m.id = d.med_id JOIN dosage_forms f ON f.id = m.form_id
          LEFT JOIN members mb ON mb.id = d.member_id
         WHERE d.household_id = ? AND d.status IN ('given','skipped') AND d.slot < ? ${pet ? 'AND m.pet_id = ?' : ''}

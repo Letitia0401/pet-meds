@@ -553,3 +553,46 @@ a.btn { text-decoration: none; display: inline-block; }
 .chat-input textarea { flex: 1; min-width: 0; resize: none; min-height: 46px; max-height: 120px; }
 .chat-input .btn { flex: none; }
 .advisor .tip.warn { margin: 0; }
+
+/* 外出照護與首頁用藥 */
+.care-hero { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 22px; padding: 22px; margin: 6px 0 14px; }
+.care-hero h1 { font-size: 26px; margin: 8px 0; }
+.care-hero p { color: var(--ink-soft); font-size: 14px; margin: 0 0 14px; }
+.care-hero small, .care-eyebrow { color: var(--ink-soft); font-weight: 650; font-size: 12px; }
+.care-card { background: var(--card); border-radius: 18px; margin: 12px 0; padding: 16px; box-shadow: var(--shadow); }
+.care-card h2 { font-size: 17px; margin: 0 0 8px; }
+.care-card h3 { font-size: 15px; }
+.care-card progress { width: 100%; accent-color: #d27848; }
+.care-section, .care-trip-link, .care-task { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.care-section strong { font-size: 14px; }
+.care-task { padding: 12px 0; border-top: 1px solid var(--line, #ddd); }
+.care-task-body { overflow-wrap: anywhere; min-width: 0; }
+.care-task-body strong { display: block; margin: 4px 0; }
+.care-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.care-actions .btn { white-space: nowrap; text-decoration: none; }
+.care-trip-link { width: 100%; text-align: left; border: none; color: inherit; font-family: inherit; cursor: pointer; }
+.care-trip-link small { display: block; margin-top: 4px; }
+.care-meta, .care-trip-link small, .care-trip-link > span + span { color: var(--ink-soft); font-size: 13px; }
+.care-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.care-link { flex: 1 1 170px; }
+.care-form label, #guest-symptom label { display: block; margin: 10px 0; font-size: 14px; }
+.care-form label .input, #guest-symptom .input { display: block; width: 100%; margin-top: 4px; }
+.care-form fieldset { border: 1px solid var(--line, #ddd); border-radius: 12px; margin: 12px 0; }
+.care-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.care-fields input { min-width: 0; }
+@media(max-width:400px) { .care-fields { grid-template-columns: 1fr; } }
+
+.care-page-top { justify-content: space-between; }
+.care-picker label { display: block; font-weight: 650; margin-bottom: 6px; }
+.care-picker .input { width: 100%; }
+.care-picker p { margin: 8px 0 0; }
+.care-share { margin-top: 12px; }
+.care-instructions { margin: 12px 0; }
+.care-instructions summary { cursor: pointer; font-weight: 650; }
+.care-instructions p { margin-bottom: 0; }
+.more-menu button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 4px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.more-menu button + button { border-top: 1px solid var(--line, #ddd); }
+
+.home-care h2 { margin: 0; }
+.home-care p { margin: 8px 0 0; font-size: 14px; }
+.home-care .home-care-due { color: var(--warn-ink); background: var(--warn-soft); border-radius: 8px; padding: 7px 9px; }
