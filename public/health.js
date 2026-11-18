@@ -505,6 +505,13 @@ export function viewSummary() {
         <td>${pct == null ? '—' : `<b>${pct}%</b><br><small>${m.stats.given}/${m.stats.total} 次${m.stats.missed ? `・漏 ${m.stats.missed}` : ''}${m.stats.skipped ? `・略過 ${m.stats.skipped}` : ''}</small>`}</td></tr>`;
     }).join('')}</tbody></table>` : `<p class="sum-none">目前沒有用藥</p>`;
 
+  const doseLog = s.doseLog?.length ? `<table class="sum-table"><thead><tr><th>預定</th><th>用藥</th><th>實際回報</th></tr></thead><tbody>
+    ${s.doseLog.map((d) => `<tr><td>${esc(d.slot.replace('T', ' '))}</td><td>${esc(d.name)}<br>
+      <small>${d.status === 'given' ? `已給 ${num(d.amount)} ${esc(d.unit)}` : '已略過'}</small></td>
+      <td>${d.done_at ? new Date(d.done_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false }) : '—'}
+      <br><small>${esc(d.nickname || '家人')}${d.note ? '・' + esc(d.note) : ''}</small></td></tr>`).join('')}</tbody></table>`
+    : '<p class="sum-none">這段期間沒有給藥回報</p>';
+
   const care = s.care.length ? `<table class="sum-table"><thead><tr><th>項目</th><th>上次</th><th>下次到期</th></tr></thead><tbody>
     ${s.care.map((c) => {
       const days = c.next_due ? dayDiff(c.next_due, s.generated) : null;
@@ -533,6 +540,7 @@ export function viewSummary() {
       <div class="sum-meta">${esc(s.pet.species)}・${esc(s.household)}・資料期間 ${ymdText(s.from)} – ${ymdText(s.generated)}</div></div>
     </header>
     <section><h2>💊 目前用藥</h2>${meds}</section>
+    <section><h2>實際給藥與略過紀錄</h2>${doseLog}</section>
     <section><h2>💉 疫苗／驅蟲</h2>${care}</section>
     <section><h2>📝 症狀紀錄</h2>${symptoms}</section>
     <section><h2>🏥 看診紀錄</h2>${visits}</section>
