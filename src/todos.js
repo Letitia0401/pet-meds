@@ -43,7 +43,10 @@ export async function handleTodos(env, url, { h, me, path, method, body }) {
   if (path === '/todos' && method === 'GET') {
     const date = isDate(url.searchParams.get('date')) ? url.searchParams.get('date') : today;
     const { results } = await db.prepare('SELECT * FROM todos WHERE household_id = ? AND active = 1 ORDER BY created_at').bind(h.id).all();
-    const defs = results.map(parse);
+    // 已經是小天使的毛孩，牠的待辦不再出現
+    const { results: gone } = await db.prepare('SELECT id FROM pets WHERE household_id = ? AND passed_on IS NOT NULL').bind(h.id).all();
+    const goneIds = new Set(gone.map((p) => p.id));
+    const defs = results.map(parse).filter((t) => !t.pet_id || !goneIds.has(t.pet_id));
     const { results: done } = await db.prepare(`SELECT d.*, mb.nickname FROM todo_done d LEFT JOIN members mb ON mb.id = d.member_id
       WHERE d.household_id = ? AND (substr(d.slot, 1, 10) = ? OR d.todo_id IN (SELECT id FROM todos WHERE household_id = ? AND repeat = 'none' AND active = 1))`)
       .bind(h.id, date, h.id).all();

@@ -10,6 +10,7 @@ import { handleHealth, healthTick, healthAlerts, symptomTags } from './health.js
 import { handleLife, addWeight } from './life.js';
 import { handleTodos, petStats } from './todos.js';
 import { handleAdvisor, aiProvider } from './advisor.js';
+import { handleMemories } from './memories.js';
 
 export { slotsForDate };
 
@@ -39,7 +40,7 @@ export async function tick(env, now = new Date()) {
 
   // 1) 把剛到時間的時段建立成「待餵」紀錄
   const { results: medRows } = await env.DB.prepare(
-    `SELECT m.* FROM meds m JOIN pets p ON p.id = m.pet_id WHERE m.active = 1 AND p.archived = 0`
+    `SELECT m.* FROM meds m JOIN pets p ON p.id = m.pet_id WHERE m.active = 1 AND p.archived = 0 AND p.passed_on IS NULL`
   ).all();
   const inserts = [];
   for (const row of medRows) {
@@ -66,7 +67,7 @@ export async function tick(env, now = new Date()) {
        JOIN meds m ON m.id = d.med_id
        JOIN pets p ON p.id = m.pet_id
        JOIN dosage_forms f ON f.id = m.form_id
-      WHERE d.status = 'pending' AND d.slot >= ? AND d.slot <= ? AND m.active = 1
+      WHERE d.status = 'pending' AND d.slot >= ? AND d.slot <= ? AND m.active = 1 AND p.passed_on IS NULL
         AND (d.reminders_sent = 0 OR (d.reminders_sent <= ? AND d.last_reminded_at <= ?))`
   ).bind(oldest, nowSlot, FOLLOW_UPS, followCutoff).all();
 
@@ -233,8 +234,8 @@ async function handleApi(req, env, url) {
     if (!body.name?.trim()) return fail('請輸入寵物名字');
     const id = uid();
     const pf = petProfile(body);
-    await db.prepare('INSERT INTO pets (id, household_id, name, species, photo, birth, alone_hours, walk_goal_km, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .bind(id, h.id, body.name.trim().slice(0, 20), (body.species || '').slice(0, 10), checkPhoto(body.photo), pf.birth, pf.alone_hours, pf.walk_goal_km, nowIso()).run();
+    await db.prepare('INSERT INTO pets (id, household_id, name, species, photo, birth, alone_hours, walk_goal_km, home_date, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .bind(id, h.id, body.name.trim().slice(0, 20), (body.species || '').slice(0, 10), checkPhoto(body.photo), pf.birth, pf.alone_hours, pf.walk_goal_km, pf.home_date, nowIso()).run();
     await addWeight(env, h, me, id, body.kg);
     return json({ id });
   }
@@ -243,8 +244,8 @@ async function handleApi(req, env, url) {
       if (!body.name?.trim()) return fail('請輸入寵物名字');
       const photo = body.photo === undefined ? undefined : checkPhoto(body.photo);
       const pf = petProfile(body);
-      const r = await db.prepare(`UPDATE pets SET name = ?, species = ?, birth = ?, alone_hours = ?, walk_goal_km = ?${photo !== undefined ? ', photo = ?' : ''} WHERE id = ? AND household_id = ?`)
-        .bind(...[body.name.trim().slice(0, 20), (body.species || '').slice(0, 10), pf.birth, pf.alone_hours, pf.walk_goal_km, ...(photo !== undefined ? [photo] : []), mm[1], h.id]).run();
+      const r = await db.prepare(`UPDATE pets SET name = ?, species = ?, birth = ?, alone_hours = ?, walk_goal_km = ?, home_date = ?${photo !== undefined ? ', photo = ?' : ''} WHERE id = ? AND household_id = ?`)
+        .bind(...[body.name.trim().slice(0, 20), (body.species || '').slice(0, 10), pf.birth, pf.alone_hours, pf.walk_goal_km, pf.home_date, ...(photo !== undefined ? [photo] : []), mm[1], h.id]).run();
       if (r.meta.changes) await addWeight(env, h, me, mm[1], body.kg);
       return json({ ok: true });
     }
@@ -323,8 +324,9 @@ async function handleApi(req, env, url) {
     const t = taipei();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('date') || '') ? url.searchParams.get('date') : ymd(t);
     const { results: medRows } = await db.prepare(
-      `SELECT m.* FROM meds m JOIN pets p ON p.id = m.pet_id WHERE m.household_id = ? AND p.archived = 0 AND m.active = 1`
-    ).bind(h.id).all();
+      `SELECT m.* FROM meds m JOIN pets p ON p.id = m.pet_id WHERE m.household_id = ? AND p.archived = 0 AND m.active = 1
+        AND (p.passed_on IS NULL OR p.passed_on > ?)`
+    ).bind(h.id, date).all();
     const { results: doseRows } = await db.prepare(
       `SELECT d.*, mb.nickname FROM doses d LEFT JOIN members mb ON mb.id = d.member_id
         WHERE d.household_id = ? AND d.slot >= ? AND d.slot < ?`
@@ -431,6 +433,8 @@ async function handleApi(req, env, url) {
   if (tr) return tr;
   const ar = await handleAdvisor(env, url, { h, me, path, method, body });
   if (ar) return ar;
+  const mr = await handleMemories(env, url, { h, me, path, method, body });
+  if (mr) return mr;
 
   // 開發用：立刻跑一次排程
   if (path === '/dev/tick' && method === 'POST' && env.DEV === '1') {
@@ -446,6 +450,7 @@ function petProfile(b) {
     birth: /^\d{4}-\d{2}-\d{2}$/.test(b.birth || '') ? b.birth : null,
     alone_hours: n(b.alone_hours, 0, 24),
     walk_goal_km: n(b.walk_goal_km, 0, 500),
+    home_date: /^\d{4}-\d{2}-\d{2}$/.test(b.home_date || '') ? b.home_date : null,
   };
 }
 

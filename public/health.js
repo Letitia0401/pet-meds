@@ -13,7 +13,7 @@ const CARE_SUGGEST = {
 const INTERVALS = [['1m', '1 個月'], ['3m', '3 個月'], ['6m', '半年'], ['12m', '1 年'], ['custom', '指定日期'], ['none', '不用提醒']];
 const REMIND = [[0, '只在當天'], [1, '前 1 天'], [3, '前 3 天'], [7, '前 7 天'], [14, '前 14 天'], [30, '前 30 天']];
 const SEV = [[1, '輕微', '#f5b942'], [2, '中等', '#f08a4b'], [3, '嚴重', '#e8604c']];
-const PET_TABS = [['meds', '💊', '用藥'], ['visits', '🏥', '看診'], ['care', '💉', '疫苗驅蟲'], ['symptoms', '📝', '症狀'], ['life', '🌱', '照護']];
+const PET_TABS = [['love', '💕', '互動'], ['meds', '💊', '用藥'], ['visits', '🏥', '看診'], ['care', '💉', '疫苗驅蟲'], ['symptoms', '📝', '症狀'], ['life', '🌱', '照護']];
 
 const today = () => C.state.data.today;
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
@@ -80,6 +80,8 @@ export function viewPet() {
       + `<button class="btn block" data-act="med-new" data-pet="${p.id}">＋ 新增藥物</button>`;
   } else if (tab === 'life') {
     body = C.lifeTab(p);
+  } else if (tab === 'love') {
+    body = C.loveTab(p);
   } else if (!hd) {
     body = `<div class="empty"><div class="big">⏳</div></div>`;
   } else if (tab === 'visits') {
@@ -97,7 +99,7 @@ export function viewPet() {
       <div style="flex:1"></div>
       <button class="btn sm plain" data-act="pet-edit" data-id="${p.id}">編輯</button>
     </div>
-    <div class="pet-hero">${C.avatar(p, 'lg')}<h2>${esc(p.name)}</h2>
+    <div class="pet-hero ${p.passed_on ? 'angel' : ''}">${C.avatar(p, 'lg')}<h2>${p.passed_on ? '🕊️ ' : ''}${esc(p.name)}</h2>
       <div class="sub" style="color:var(--ink-soft)">${C.speciesEmoji(p.species)} ${esc(p.species)}${p.birth ? `・${C.ageText(p.birth, today())}` : ''}${p.kg ? `・${p.kg} kg` : ''}</div>
       <button class="btn sm ghost" style="margin-top:8px" data-act="summary">📄 給獸醫的摘要</button>
     </div>
@@ -546,6 +548,7 @@ export const healthActions = {
     C.state.petTab = t;
     C.render();
     if (t === 'life') { await C.loadLife(); C.render(); }
+    else if (t === 'love') { await C.loadMemories(); C.render(); }
     else if (!C.state.health) { await loadHealth(); C.render(); }
   },
   'visit-new'() { visitForm(null); },

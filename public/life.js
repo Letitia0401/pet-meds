@@ -74,7 +74,7 @@ export function viewWalks() {
   if (!w) return `<div class="top"><h1>散步</h1></div>${body}<div class="empty"><div class="big">⏳</div></div>`;
 
   // 本週（最近 7 天）每隻毛孩的里程
-  const walkers = pets.filter((p) => isWalker(p) || w.items.some((x) => x.pet_ids.includes(p.id)));
+  const walkers = pets.filter((p) => !p.passed_on && (isWalker(p) || w.items.some((x) => x.pet_ids.includes(p.id))));
   if (walkers.length) {
     body += `<h3 class="sub-h">最近 7 天</h3><div class="walk-week">${walkers.map((p) => {
       const k = weekKm(w.items, p.id);

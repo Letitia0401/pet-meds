@@ -31,7 +31,7 @@ export async function healthAlerts(env, h) {
   const today = ymd(taipei());
   const { results: care } = await env.DB.prepare(
     `SELECT x.* FROM (${LATEST_CARE}) x JOIN pets p ON p.id = x.pet_id
-      WHERE x.household_id = ? AND p.archived = 0 AND x.next_due IS NOT NULL`
+      WHERE x.household_id = ? AND p.archived = 0 AND p.passed_on IS NULL AND x.next_due IS NOT NULL`
   ).bind(h.id).all();
   const alerts = [];
   for (const c of care) {
@@ -42,7 +42,7 @@ export async function healthAlerts(env, h) {
   }
   const { results: visits } = await env.DB.prepare(
     `SELECT v.* FROM vet_visits v JOIN pets p ON p.id = v.pet_id
-      WHERE v.household_id = ? AND p.archived = 0 AND v.next_visit >= ? AND v.next_visit <= ?`
+      WHERE v.household_id = ? AND p.archived = 0 AND p.passed_on IS NULL AND v.next_visit >= ? AND v.next_visit <= ?`
   ).bind(h.id, today, addDays(today, 3)).all();
   for (const v of visits) {
     alerts.push({ type: 'visit', id: v.id, pet_id: v.pet_id, name: v.hospital || '回診', due: v.next_visit, days: dayDiff(v.next_visit, today) });
@@ -60,7 +60,7 @@ export async function healthTick(env, now = new Date()) {
 
   const { results: care } = await env.DB.prepare(
     `SELECT x.*, p.name AS pet_name FROM (${LATEST_CARE}) x JOIN pets p ON p.id = x.pet_id
-      WHERE p.archived = 0 AND x.next_due IS NOT NULL AND x.notified_due = 0 AND x.next_due <= ?`
+      WHERE p.archived = 0 AND p.passed_on IS NULL AND x.next_due IS NOT NULL AND x.notified_due = 0 AND x.next_due <= ?`
   ).bind(addDays(today, 60)).all();
   for (const c of care) {
     const days = dayDiff(c.next_due, today);
@@ -86,7 +86,7 @@ export async function healthTick(env, now = new Date()) {
 
   const { results: visits } = await env.DB.prepare(
     `SELECT v.*, p.name AS pet_name FROM vet_visits v JOIN pets p ON p.id = v.pet_id
-      WHERE p.archived = 0 AND v.next_notified = 0 AND v.next_visit >= ? AND v.next_visit <= ?`
+      WHERE p.archived = 0 AND p.passed_on IS NULL AND v.next_notified = 0 AND v.next_visit >= ? AND v.next_visit <= ?`
   ).bind(today, addDays(today, 1)).all();
   for (const v of visits) {
     const days = dayDiff(v.next_visit, today);

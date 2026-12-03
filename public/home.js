@@ -19,6 +19,9 @@ export function petCards() {
   if (!pets.length) return '';
   const st = state.data.petStats || {};
   return `<h3 class="home-h">🐾 毛孩狀態</h3><div class="pet-strip">${pets.map((p) => {
+    if (p.passed_on) return `<button class="pet-stat angel" data-act="pet" data-id="${p.id}" data-tab="love">
+      <div class="ps-top">${C.avatar(p, 'sm')}<div><b>🕊️ ${esc(p.name)}</b><small>小天使</small></div></div>
+      <small>一直都在我們心裡・點一盞燈 🕯️</small></button>`;
     const s = st[p.id] || {};
     const age = p.birth ? ageText(p.birth, state.data.today) : '';
     const goal = p.walk_goal_km;
@@ -77,7 +80,8 @@ export function dailyTip() {
   const { esc, state } = C;
   const pets = state.data.pets;
   const day = Math.floor(Date.parse(state.data.today) / 86400000);
-  const pet = pets.length ? pets[day % pets.length] : null;
+  const alive = pets.filter((p) => !p.passed_on);
+  const pet = alive.length ? alive[day % alive.length] : null;
   let pool = [...TIPS.common];
   if (pet) {
     if (TIPS[pet.species]) pool = pool.concat(TIPS[pet.species], TIPS[pet.species]);

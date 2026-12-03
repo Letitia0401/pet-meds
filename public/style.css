@@ -553,3 +553,113 @@ a.btn { text-decoration: none; display: inline-block; }
 .chat-input textarea { flex: 1; min-width: 0; resize: none; min-height: 46px; max-height: 120px; }
 .chat-input .btn { flex: none; }
 .advisor .tip.warn { margin: 0; }
+
+/* ---------- 與寶貝互動 ---------- */
+.stage { position: relative; display: flex; flex-direction: column; align-items: center; padding: 18px 0 6px; overflow: hidden; border-radius: var(--radius); background: radial-gradient(circle at 50% 42%, var(--primary-soft), transparent 70%); }
+.stage-photo { width: 190px; height: 190px; border-radius: 50%; border: 6px solid var(--card); box-shadow: var(--shadow); padding: 0; overflow: hidden; background: var(--primary-soft); display: grid; place-items: center; font-size: 96px; animation: breathe 3.2s ease-in-out infinite; position: relative; z-index: 1; touch-action: manipulation; }
+.stage-photo img { width: 100%; height: 100%; object-fit: cover; }
+@keyframes breathe { 50% { transform: scale(1.03); } }
+.stage-photo.wiggle { animation: wiggle .6s ease; }
+@keyframes wiggle { 20% { transform: rotate(-7deg) scale(1.04); } 40% { transform: rotate(6deg) scale(1.05); } 60% { transform: rotate(-4deg); } 80% { transform: rotate(3deg); } }
+.stage-photo.nom { animation: nom .7s ease; }
+@keyframes nom { 30% { transform: scale(1.08); } 45% { transform: scale(.96); } 60% { transform: scale(1.06); } 75% { transform: scale(.98); } }
+.stage-photo.hop { animation: hop .8s cubic-bezier(.3,.7,.4,1); }
+@keyframes hop { 35% { transform: translateY(-26px) rotate(-4deg); } 60% { transform: translateY(0) scale(1.04, .96); } 80% { transform: translateY(-8px); } }
+.stage-photo.glow { animation: glow 1.6s ease; }
+@keyframes glow { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--primary) 30%, transparent), 0 0 46px color-mix(in srgb, #ffd479 70%, transparent); } }
+.stage-say { margin-top: 12px; min-height: 22px; font-size: 15px; font-weight: 700; color: var(--accent); text-align: center; padding: 0 16px; }
+.stage-say.show { animation: sayin .4s ease; }
+@keyframes sayin { from { opacity: 0; transform: translateY(6px); } }
+.fx { position: absolute; top: 46%; font-style: normal; font-size: 28px; pointer-events: none; z-index: 2; }
+.fx.heart { animation: floatup 1.5s ease-out forwards; }
+@keyframes floatup { to { transform: translate(var(--dx), -150px) scale(1.4); opacity: 0; } }
+.fx.toss { left: 10% !important; top: 70%; animation: toss .9s ease-in forwards; }
+@keyframes toss { 60% { transform: translate(130px, -110px) rotate(200deg); } 100% { transform: translate(150px, -80px) scale(.2); opacity: 0; } }
+.fx.bounce { left: 80% !important; top: 30%; animation: bounce 1.4s ease-out forwards; }
+@keyframes bounce { 25% { transform: translate(-60px, 120px); } 45% { transform: translate(-110px, 40px); } 65% { transform: translate(-150px, 120px); } 85% { transform: translate(-175px, 90px); opacity: 1; } 100% { transform: translate(-190px, 120px); opacity: 0; } }
+.fx.rise { left: 46% !important; top: 70%; animation: rise 1.6s ease-out forwards; }
+@keyframes rise { 30% { opacity: 1; } 100% { transform: translateY(-120px) scale(1.3); opacity: 0; } }
+.fx.fall { top: -10%; animation: fall2 1.6s ease-in forwards; }
+@keyframes fall2 { to { transform: translate(var(--dx), 230px) rotate(160deg); opacity: 0; } }
+.love-btns { display: flex; justify-content: center; gap: 12px; margin: 10px 0 8px; }
+.love-btn { width: 88px; height: 78px; border-radius: 22px; border: 0; background: var(--card); box-shadow: var(--shadow); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 28px; }
+.love-btn span { font-size: 13px; font-weight: 800; color: var(--ink); }
+.love-btn:active { transform: scale(.94); }
+.love-count { text-align: center; font-size: 13px; color: var(--ink-soft); margin-bottom: 6px; }
+
+/* 小天使 */
+.stage.angel { background: radial-gradient(circle at 50% 40%, color-mix(in srgb, #ffe7a3 55%, transparent), transparent 70%); }
+.stage.angel .stage-photo { filter: saturate(.85); }
+.halo { position: absolute; top: 4px; left: 50%; width: 150px; height: 26px; margin-left: -75px; border-radius: 50%; border: 5px solid #ffd479; box-shadow: 0 0 18px #ffd479; opacity: .9; z-index: 2; animation: halo 3.2s ease-in-out infinite; }
+@keyframes halo { 50% { transform: translateY(-4px); opacity: .7; } }
+.star { position: absolute; font-style: normal; color: #f0c04d; animation: twinkle 2.4s ease-in-out infinite; }
+.star.s1 { left: 18%; top: 28%; } .star.s2 { right: 16%; top: 22%; font-size: 22px; animation-delay: .8s; } .star.s3 { right: 24%; bottom: 30%; animation-delay: 1.4s; }
+@keyframes twinkle { 50% { opacity: .2; transform: scale(.7); } }
+.angel-title { text-align: center; font-size: 20px; font-weight: 800; margin-top: 4px; }
+.angel-sub { text-align: center; font-size: 13px; color: var(--ink-soft); margin-bottom: 4px; }
+.pet-hero.angel .avatar { box-shadow: 0 0 0 4px #ffe7a3, 0 0 24px #ffd479; }
+.pet-card.angel, .pet-stat.angel { background: linear-gradient(180deg, color-mix(in srgb, #ffe7a3 35%, var(--card)), var(--card)); }
+.pet-card.angel .avatar, .pet-stat.angel .avatar { box-shadow: 0 0 0 3px #ffe7a3, 0 0 14px #ffd479; }
+
+/* 相簿 */
+.album { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.album-item, .album-add { aspect-ratio: 1; border-radius: 14px; overflow: hidden; border: 0; padding: 0; background: var(--primary-soft); }
+.album-item img { width: 100%; height: 100%; object-fit: cover; }
+.album-add { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 28px; color: var(--accent); border: 2.5px dashed var(--line); background: transparent; cursor: pointer; }
+.album-add span { font-size: 13px; font-weight: 800; }
+.photo-preview { width: 100%; max-height: 320px; object-fit: contain; border-radius: 16px; margin-bottom: 10px; background: var(--primary-soft); }
+.photo-full img { width: 100%; border-radius: 16px; }
+.photo-cap { text-align: center; font-size: 17px; font-weight: 700; margin: 12px 0 0; }
+.danger-text { color: var(--late) !important; }
+
+/* 寫給寶貝的話 */
+.letter-box { padding: 12px 16px; }
+.letter { background: var(--card); border-radius: 18px; padding: 14px 16px; margin-top: 10px; box-shadow: var(--shadow); border-left: 4px solid var(--primary); }
+.letter-body { font-size: 15px; line-height: 1.7; white-space: normal; }
+.letter-meta { font-size: 12.5px; color: var(--ink-soft); margin-top: 6px; display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.letter-meta .x { border: 0; background: none; color: var(--ink-soft); font-size: 16px; }
+.angel-switch { text-align: center; margin: 22px 0 6px; }
+.link-btn.quiet { color: var(--ink-soft); font-weight: 600; font-size: 13px; }
+.angel-note { font-size: 15px; line-height: 1.7; color: var(--ink); background: var(--primary-soft); border-radius: 16px; padding: 14px; margin-top: 0; }
+
+/* 首頁紀念日卡片 */
+.anniv { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 0; border-radius: var(--radius); padding: 14px; margin-bottom: 12px; background: linear-gradient(135deg, var(--primary-soft), var(--card)); box-shadow: var(--shadow); }
+.anniv b { display: block; font-size: 15.5px; }
+.anniv span { font-size: 13px; color: var(--accent); font-weight: 700; }
+.anniv.angel { background: linear-gradient(135deg, color-mix(in srgb, #ffe7a3 45%, var(--card)), var(--card)); }
+.anniv.angel .avatar { box-shadow: 0 0 0 3px #ffe7a3, 0 0 14px #ffd479; }
+.pet-tabs { overflow-x: auto; scrollbar-width: none; }
+
+/* ---------- AR 鏡頭裡的寶貝 ---------- */
+.ar-cta { margin: 6px 0 4px; background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); }
+body.ar-open { overflow: hidden; }
+#ar-root { position: fixed; inset: 0; z-index: 100; background: #000; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#ar-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#ar-video.mirror { transform: scaleX(-1); }
+.ar-pet { position: absolute; left: 0; top: 0; width: 58vw; max-width: 340px; touch-action: none; will-change: transform; }
+.ar-pet img { width: 100%; display: block; filter: drop-shadow(0 14px 14px rgba(0,0,0,.35)); animation: ar-idle 2.8s ease-in-out infinite; pointer-events: none; }
+@keyframes ar-idle { 50% { transform: translateY(-6px) scale(1.01); } }
+.ar-pet img.ar-hop { animation: ar-hop .7s cubic-bezier(.3,.7,.4,1); }
+@keyframes ar-hop { 35% { transform: translateY(-40px) rotate(-5deg); } 60% { transform: translateY(0) scale(1.05, .95); } 80% { transform: translateY(-10px); } }
+.ar-pet.angel img { filter: drop-shadow(0 0 18px rgba(255,212,121,.9)) saturate(.9); }
+.ar-halo { position: absolute; left: 50%; top: -10px; width: 46%; height: 22px; transform: translateX(-50%); border-radius: 50%; border: 5px solid #ffd479; box-shadow: 0 0 18px #ffd479; animation: halo 3.2s ease-in-out infinite; }
+.ar-heart { position: absolute; font-style: normal; font-size: 32px; pointer-events: none; animation: floatup 1.4s ease-out forwards; --dx: 0px; z-index: 3; }
+.ar-say { position: absolute; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 70px); text-align: center; color: #fff; font-weight: 800; font-size: 16px; text-shadow: 0 1px 6px rgba(0,0,0,.6); pointer-events: none; }
+.ar-top { position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 12px); display: flex; justify-content: space-between; padding: 0 16px; }
+.ar-bottom { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px); display: flex; justify-content: space-around; align-items: center; }
+.ar-btn { min-width: 48px; height: 48px; border-radius: 999px; border: 0; background: rgba(0,0,0,.45); color: #fff; font-size: 16px; font-weight: 800; padding: 0 16px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.ar-btn.ghost { visibility: hidden; }
+.ar-shot { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.35); box-shadow: 0 0 0 3px rgba(0,0,0,.2); }
+.ar-shot:active { transform: scale(.92); }
+#ar-root.flash::after { content: ""; position: absolute; inset: 0; background: #fff; animation: flash .3s ease forwards; }
+@keyframes flash { to { opacity: 0; } }
+.ar-result { position: absolute; inset: 0; background: rgba(0,0,0,.85); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px 16px; z-index: 5; }
+.ar-result img { max-width: 100%; max-height: 62vh; border-radius: 16px; }
+.ar-result-btns { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 320px; }
+.ar-result-btns .btn.plain { background: rgba(255,255,255,.15); color: #fff; }
+/* 做貼紙 */
+.cut-wrap { position: relative; border-radius: 16px; overflow: hidden; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 20px 20px; }
+.cut-wrap canvas { display: block; width: 100%; height: auto; }
+#ar-src.dim { opacity: .25; }
+.cut-out { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; width: auto !important; height: auto !important; pointer-events: none; }
+.cut-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; background: var(--primary); box-shadow: 0 0 0 2px rgba(0,0,0,.2); pointer-events: none; }

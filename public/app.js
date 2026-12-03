@@ -2,6 +2,8 @@
 import { install as installHealth, viewPet, viewSummary, loadHealth, alertBanners, healthActions } from '/health.js';
 import { install as installLife, viewWalks, viewPlaces, loadWalks, loadPlaces, loadLife, lifeTab, lifeActions, ageText } from '/life.js';
 import { install as installHome, loadTodos, petCards, upcoming, dailyTip, todoForm, repeatText } from '/home.js';
+import { install as installLove, loveTab, loadMemories, loveActions, anniversaryCards } from '/love.js';
+import { install as installAR, arActions } from '/ar.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -163,7 +165,7 @@ async function refresh() {
     state.data = { ...state.data, ...(await api('/bootstrap')) };
     if (state.view === 'today') await loadDay();
     if (state.view === 'history') await loadHistory();
-    if (state.view === 'pet') await (state.petTab === 'life' ? loadLife() : loadHealth());
+    if (state.view === 'pet') await (state.petTab === 'life' ? loadLife() : state.petTab === 'love' ? loadMemories() : loadHealth());
     if (state.view === 'walks') await loadWalks();
     if (state.view === 'places') await loadPlaces();
     render();
@@ -275,7 +277,7 @@ function viewToday() {
     }
   }
   let lowStock = '';
-  for (const m of state.data.meds.filter((m) => m.days_left != null && m.days_left <= state.data.household.low_stock_days)) {
+  for (const m of state.data.meds.filter((m) => m.days_left != null && m.days_left <= state.data.household.low_stock_days && !petById(m.pet_id)?.passed_on)) {
     const pet = petById(m.pet_id);
     lowStock += `<div class="banner">📦 <div><b>${esc(pet?.name)}</b> 的「${esc(m.name)}」剩 ${num(m.stock)} ${esc(formById(m.form_id).unit)}，約 ${Math.floor(m.days_left)} 天份</div><button class="btn sm" data-act="refill" data-id="${m.id}">補貨</button></div>`;
   }
@@ -294,6 +296,7 @@ function viewToday() {
       <div style="flex:1"><div class="sub">${esc(state.data.household.name)}</div><h1>${greeting()}，${esc(state.data.me.nickname)}</h1></div>
       <button class="icon-btn" data-act="notifs" aria-label="通知紀錄">🔔${state.hasUnread ? '<span class="dot"></span>' : ''}</button>
     </div>
+    ${isToday ? anniversaryCards() : ''}
     ${banners}
     <div class="home-h-row">
       <h3 class="home-h">📝 ${isToday ? '今日待辦' : `${rel || md} 的待辦`}</h3>
@@ -464,6 +467,7 @@ function viewPets() {
     <div class="pet-grid">
       ${pets.map((p) => {
         const n = state.data.meds.filter((m) => m.pet_id === p.id).length;
+        if (p.passed_on) return `<button class="pet-card angel" data-act="pet" data-id="${p.id}" data-tab="love">${avatar(p)}<div class="name">🕊️ ${esc(p.name)}</div><div class="count">小天使・點一盞燈</div></button>`;
         return `<button class="pet-card" data-act="pet" data-id="${p.id}">${avatar(p)}<div class="name">${esc(p.name)}</div><div class="count">${n ? `${n} 種藥` : '還沒有藥'}</div></button>`;
       }).join('')}
       <button class="pet-card add" data-act="pet-new"><div class="plus">＋</div>新增毛孩</button>
@@ -472,13 +476,13 @@ function viewPets() {
 
 async function openPet(id, tab) {
   $('#sheet-root').innerHTML = '';
-  if (state.petId !== id) { state.health = null; state.life = null; state.petTab = 'meds'; }
+  if (state.petId !== id) { state.health = null; state.life = null; state.mem = null; state.petTab = 'meds'; }
   state.view = 'pet';
   state.petId = id;
   if (tab) state.petTab = tab;
   render();
   scrollTo(0, 0);
-  await (state.petTab === 'life' ? loadLife() : loadHealth());
+  await (state.petTab === 'life' ? loadLife() : state.petTab === 'love' ? loadMemories() : loadHealth());
   if (state.view === 'pet') render();
 }
 function medItem(m) {
@@ -522,7 +526,8 @@ function petForm(pet) {
     <div class="field"><label>名字</label><input class="input" id="pf-name" value="${esc(pet?.name || '')}" maxlength="20" placeholder="例：豆豆"></div>
     <div class="field"><div class="label">種類</div><div class="species">${SPECIES.map(([n, e]) =>
       `<button type="button" data-sp="${n}" class="${species === n ? 'on' : ''}">${e} ${n}</button>`).join('')}</div></div>
-    <div class="row"><div class="field"><label>生日（大概就好）</label><input class="input" type="date" id="pf-birth" value="${pet?.birth || ''}"></div>
+    <div class="row"><div class="field"><label>生日（大概就好）</label><input class="input" type="date" id="pf-birth" value="${pet?.birth || ''}"></div><div class="field"><label>到家日（選填）</label><input class="input" type="date" id="pf-home" value="${pet?.home_date || ''}"></div></div>
+    <div class="row">
       <div class="field"><label>體重（公斤）</label><input class="input" type="number" inputmode="decimal" step="0.01" min="0" id="pf-kg" value="${pet?.kg ?? ''}" placeholder="選填"></div></div>
     <div class="row"><div class="field"><label>白天獨處（小時）</label><input class="input" type="number" inputmode="decimal" step="0.5" min="0" max="24" id="pf-alone" value="${pet?.alone_hours ?? ''}" placeholder="選填"></div>
       <div class="field"><label>每週散步目標（公里）</label><input class="input" type="number" inputmode="decimal" step="0.5" min="0" id="pf-goal" value="${pet?.walk_goal_km ?? ''}" placeholder="選填"></div></div>
@@ -544,7 +549,7 @@ function petForm(pet) {
     if (!photo) paint();
   });
   $('#pf-save').onclick = async () => {
-    const body = { name: $('#pf-name').value, species, photo, birth: $('#pf-birth').value, kg: $('#pf-kg').value, alone_hours: $('#pf-alone').value, walk_goal_km: $('#pf-goal').value };
+    const body = { name: $('#pf-name').value, species, photo, birth: $('#pf-birth').value, home_date: $('#pf-home').value, kg: $('#pf-kg').value, alone_hours: $('#pf-alone').value, walk_goal_km: $('#pf-goal').value };
     try {
       if (pet) await api('/pets/' + pet.id, { method: 'PATCH', body });
       else {
@@ -1040,6 +1045,8 @@ const actions = {
   'todo-check'({ id, slot, done }) { setTodo(id, slot, done === '1'); },
   ...healthActions,
   ...lifeActions,
+  ...loveActions,
+  ...arActions,
   'pet-new'() { petForm(null); },
   'pet-edit'({ id }) { petForm(petById(id)); },
   'med-new'({ pet }) { medForm(pet, null); },
@@ -1152,8 +1159,10 @@ document.addEventListener('change', (e) => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible' && !$('.sheet') && state.view === 'today') refresh(); }, 30000);
 
-const ctx = { $, $$, esc, num, api, toast, state, sheet, closeSheet, render, avatar, petById, formById, medItem, speciesEmoji, refresh, WEEK, lifeTab, loadLife, ageText };
+const ctx = { $, $$, esc, num, api, toast, state, sheet, closeSheet, render, avatar, petById, formById, medItem, speciesEmoji, refresh, WEEK, lifeTab, loadLife, ageText, loveTab, loadMemories };
 installHealth(ctx);
 installLife(ctx);
 installHome(ctx);
+installLove(ctx);
+installAR(ctx);
 boot();
