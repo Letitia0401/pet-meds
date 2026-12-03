@@ -287,7 +287,7 @@ function walkForm(walk, pre = {}) {
     } catch (err) { C.toast(err.message); e.target.disabled = false; }
   };
   C.$('#wf-del')?.addEventListener('click', async () => {
-    if (!confirm('確定刪除這筆散步紀錄嗎？')) return;
+    if (!await askConfirm('確定刪除這筆散步紀錄嗎？')) return;
     await C.api('/walks/' + walk.id, { method: 'DELETE' });
     await loadWalks();
     C.closeSheet();
@@ -631,7 +631,7 @@ function placeForm(place, pre) {
     } catch (err) { C.toast(err.message); e.target.disabled = false; }
   };
   C.$('#pl-del')?.addEventListener('click', async () => {
-    if (!confirm(`確定刪除「${place.name}」嗎？`)) return;
+    if (!await askConfirm(`確定刪除「${place.name}」嗎？`)) return;
     await C.api('/places/' + place.id, { method: 'DELETE' });
     await loadPlaces();
     C.closeSheet();
@@ -870,8 +870,8 @@ export const lifeActions = {
     if (!C.state.places) loadPlaces();
     walkForm(null, { km: Math.round(t.km * 100) / 100, minutes, start: pt(t.first), end: pt(t.last), route: (t.pts || []).length >= 2 ? t.pts : null });
   },
-  'walk-cancel'() {
-    if (!confirm('確定取消這次散步嗎？距離不會被記錄。')) return;
+  async 'walk-cancel'() {
+    if (!await askConfirm('確定取消這次散步嗎？距離不會被記錄。', { ok: '不記錄了', cancel: '繼續散步' })) return;
     endTrack();
     C.render();
   },
@@ -898,7 +898,7 @@ export const lifeActions = {
   },
   'weight-new'() { weightForm(); },
   async 'weight-del'({ id }) {
-    if (!confirm('刪除這筆體重紀錄嗎？')) return;
+    if (!await askConfirm('刪除這筆體重紀錄嗎？')) return;
     await C.api('/weights/' + id, { method: 'DELETE' });
     await Promise.all([loadLife(), C.refresh()]);
     C.render();

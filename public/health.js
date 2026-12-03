@@ -284,7 +284,7 @@ function visitForm(v) {
     } catch (err) { C.toast(err.message); e.target.disabled = false; }
   };
   if (v) C.$('#vf-del').onclick = async () => {
-    if (!confirm('確定刪除這筆看診紀錄和附件照片嗎？')) return;
+    if (!await askConfirm('確定刪除這筆看診紀錄和附件照片嗎？')) return;
     await C.api('/visits/' + v.id, { method: 'DELETE' });
     await afterSave('已刪除');
   };
@@ -368,7 +368,7 @@ function careForm(c, again) {
     } catch (err) { C.toast(err.message); e.target.disabled = false; }
   };
   C.$('#cf-del')?.addEventListener('click', async () => {
-    if (!confirm(`確定刪除 ${ymdText(c.date_given)} 的「${c.name}」紀錄嗎？`)) return;
+    if (!await askConfirm(`確定刪除 ${ymdText(c.date_given)} 的「${c.name}」紀錄嗎？`)) return;
     await C.api('/care/' + c.id, { method: 'DELETE' });
     await afterSave('已刪除');
   });
@@ -442,7 +442,7 @@ function symptomForm(s) {
     } catch (err) { C.toast(err.message); e.target.disabled = false; }
   };
   C.$('#sf-del')?.addEventListener('click', async () => {
-    if (!confirm('確定刪除這筆症狀紀錄嗎？')) return;
+    if (!await askConfirm('確定刪除這筆症狀紀錄嗎？')) return;
     await C.api('/symptoms/' + s.id, { method: 'DELETE' });
     await afterSave('已刪除');
   });

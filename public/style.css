@@ -663,3 +663,11 @@ body.ar-open { overflow: hidden; }
 #ar-src.dim { opacity: .25; }
 .cut-out { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; width: auto !important; height: auto !important; pointer-events: none; }
 .cut-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid #fff; background: var(--primary); box-shadow: 0 0 0 2px rgba(0,0,0,.2); pointer-events: none; }
+
+/* ---------- App 自己的確認卡片 ---------- */
+#confirm-root { position: fixed; inset: 0; z-index: 200; background: rgba(40, 25, 15, .38); display: flex; align-items: flex-end; justify-content: center; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); animation: fadein .18s ease; }
+#confirm-root.out { opacity: 0; transition: opacity .18s; }
+.confirm-card { width: 100%; max-width: 420px; background: var(--card); border-radius: 26px; padding: 20px 18px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.25); animation: slideup .22s cubic-bezier(.2,1,.4,1); }
+.confirm-card p { margin: 0 0 16px; font-size: 16px; font-weight: 700; line-height: 1.55; text-align: center; color: var(--ink); }
+.confirm-card .btn + .btn { margin-top: 8px; }
+@keyframes slideup { from { transform: translateY(40px); opacity: 0; } }

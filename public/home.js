@@ -151,7 +151,7 @@ export function todoForm(todo) {
       } catch (err) { C.toast(err.message); e.target.disabled = false; }
     };
     C.$('#tf-del')?.addEventListener('click', async () => {
-      if (!confirm(`確定刪除「${todo.title}」嗎？${todo.repeat !== 'none' ? '之後都不會再出現。' : ''}`)) return;
+      if (!await askConfirm(`確定刪除「${todo.title}」嗎？${todo.repeat !== 'none' ? '之後都不會再出現。' : ''}`)) return;
       await C.api('/todos/' + todo.id, { method: 'DELETE' });
       C.closeSheet();
       await C.refresh();

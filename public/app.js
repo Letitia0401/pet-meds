@@ -51,6 +51,29 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+/** App 自己的「確定嗎？」卡片（取代瀏覽器的 confirm，任何瀏覽器都能用；疊在表單上面，不會關掉正在填的表單） */
+function askConfirm(message, { ok, cancel = '取消' } = {}) {
+  const danger = /刪除|移除|停用|重設|取消這次/.test(message);
+  return new Promise((resolve) => {
+    document.getElementById('confirm-root')?.remove();
+    const root = document.createElement('div');
+    root.id = 'confirm-root';
+    root.innerHTML = `<div class="confirm-card" role="alertdialog" aria-modal="true" aria-label="${esc(message)}">
+      <p>${esc(message)}</p>
+      <button class="btn block ${danger ? 'danger' : ''}" data-c="1">${esc(ok || (danger ? (message.match(/刪除|移除|停用|重設/)?.[0] || '確定') : '確定'))}</button>
+      <button class="btn block plain" data-c="0">${esc(cancel)}</button></div>`;
+    const done = (v) => { root.classList.add('out'); setTimeout(() => root.remove(), 180); resolve(v); };
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-c]');
+      if (b) { e.stopPropagation(); done(b.dataset.c === '1'); }
+      else if (e.target === root) done(false);
+    });
+    document.body.appendChild(root);
+    root.querySelector('[data-c="0"]').focus();
+  });
+}
+window.askConfirm = askConfirm;
+
 // ---------- 日期 ----------
 function addDays(date, n) {
   const d = new Date(date + 'T00:00:00Z');
@@ -562,7 +585,7 @@ function petForm(pet) {
     } catch (err) { toast(err.message); }
   };
   if (pet) $('#pf-del').onclick = async () => {
-    if (!confirm(`確定要移除「${pet.name}」嗎？牠的藥物提醒也會一起停止。`)) return;
+    if (!await askConfirm(`確定要移除「${pet.name}」嗎？牠的藥物提醒也會一起停止。`)) return;
     await api('/pets/' + pet.id, { method: 'DELETE' });
     closeSheet();
     await refresh();
@@ -694,7 +717,7 @@ function medForm(petId, med) {
       } catch (err) { toast(err.message); }
     };
     if (med) $('#mf-del').onclick = async () => {
-      if (!confirm(`停用「${med.name}」後就不會再提醒了，確定嗎？`)) return;
+      if (!await askConfirm(`停用「${med.name}」後就不會再提醒了，確定嗎？`)) return;
       await api('/meds/' + med.id, { method: 'DELETE' });
       await refresh();
       toast('已停用');
@@ -1085,11 +1108,11 @@ const actions = {
     if (navigator.share) {
       try { await navigator.share({ title: '一起照顧毛孩', text: `加入「${state.data.household.name}」的毛孩照護網：`, url }); } catch {}
     } else {
-      try { await navigator.clipboard.writeText(url); toast('已複製連結 📋'); } catch { prompt('複製這個連結：', url); }
+      try { await navigator.clipboard.writeText(url); toast('已複製連結 📋'); } catch { toast('沒辦法自動複製，請長按上面的連結複製'); }
     }
   },
   async rotate() {
-    if (!confirm('重設後，舊的分享連結和其他家人手機上的 App 都會失效，需要重新分享給家人。確定嗎？')) return;
+    if (!await askConfirm('重設後，舊的分享連結和其他家人手機上的 App 都會失效，需要重新分享給家人。確定嗎？')) return;
     const r = await api('/household/rotate', { method: 'POST' });
     state.token = r.token;
     persistIdentity();

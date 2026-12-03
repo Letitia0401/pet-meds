@@ -228,7 +228,7 @@ async function photoOpen(id) {
     <button class="btn block plain danger-text" id="ph-del">刪除這張照片</button>`);
   try { const r = await C.api('/photos/' + id); const el = C.$('#ph-big'); if (el) el.src = r.data; } catch {}
   C.$('#ph-del')?.addEventListener('click', async () => {
-    if (!confirm('確定刪除這張照片嗎？刪除後找不回來。')) return;
+    if (!await askConfirm('確定刪除這張照片嗎？刪除後找不回來。')) return;
     await C.api('/photos/' + id, { method: 'DELETE' });
     C.closeSheet(); await loadMemories(); C.render(); C.toast('已刪除');
   });
@@ -290,14 +290,14 @@ export const loveActions = {
     } catch (e) { C.toast(e.message); }
   },
   async 'letter-del'({ id }) {
-    if (!confirm('刪除這段話嗎？')) return;
+    if (!await askConfirm('刪除這段話嗎？')) return;
     await C.api('/letters/' + id, { method: 'DELETE' });
     await loadMemories(); C.render();
   },
   'angel-on'() { angelForm(C.petById(C.state.petId)); },
   async 'angel-off'() {
     const p = C.petById(C.state.petId);
-    if (!confirm(`取消${p.name}的紀念模式？用藥和待辦提醒會恢復。`)) return;
+    if (!await askConfirm(`取消${p.name}的紀念模式？用藥和待辦提醒會恢復。`, { ok: "取消紀念模式", cancel: "先不要" })) return;
     await C.api(`/pets/${p.id}/passed`, { method: 'POST', body: { date: null } });
     await C.refresh(); await loadMemories(); C.render();
   },
