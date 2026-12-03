@@ -104,6 +104,62 @@ async function bumpUsage(env, h) {
   if (all > DAY_CAP_ALL) throw new Error('今天的免費搜尋次數用完了，明天再試，或改用貼上分享連結');
 }
 
+// ---------- 免費地圖搜尋（OpenStreetMap Nominatim，不需金鑰） ----------
+// 使用規範：每秒最多 1 次、要有 User-Agent、不能做即時自動完成；這裡只在按「搜尋」時查，並設每日上限
+const OSM_UA = 'pet-meds-family-app/1.0';
+const OSM_WORD = { 動物醫院: '動物醫院', 寵物店: 'pet shop', 公園: 'park', 咖啡廳: 'cafe', 餐廳: 'restaurant', 住宿: 'hotel' };
+const OSM_CAT = [[/veterinary/, '動物醫院'], [/^pet|pet_grooming/, '寵物店'], [/cafe|coffee/, '咖啡廳'], [/restaurant|fast_food|food_court/, '餐廳'],
+  [/dog_park|park|garden/, '公園'], [/hotel|guest_house|hostel|motel|chalet/, '民宿']];
+const areaBox = new Map(); // 「臺中市西區」→ 範圍，Worker 存活期間記住，少查一次
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function nominatim(params) {
+  const u = new URL('https://nominatim.openstreetmap.org/search');
+  for (const [k, v] of Object.entries({ format: 'jsonv2', countrycodes: 'tw', 'accept-language': 'zh-TW', ...params })) u.searchParams.set(k, v);
+  const res = await fetch(u, { headers: { 'user-agent': OSM_UA, accept: 'application/json' } });
+  if (!res.ok) throw new Error(res.status === 429 ? '地圖搜尋太頻繁了，等一下再試' : '地圖搜尋暫時連不上，稍後再試');
+  return res.json();
+}
+async function osmSearch(env, h, b) {
+  const q = str(b.q, 60), city = str(b.city, 10), dist = str(b.district, 10);
+  if (!q) throw new Error('請輸入要找什麼');
+  // 每日上限：每家 60 次、全部 600 次
+  const day = ymd(taipei());
+  const rows = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO api_usage (day, scope, n) VALUES (?, 'osm:all', 1) ON CONFLICT(day, scope) DO UPDATE SET n = n + 1 RETURNING n`).bind(day),
+    env.DB.prepare(`INSERT INTO api_usage (day, scope, n) VALUES (?, ?, 1) ON CONFLICT(day, scope) DO UPDATE SET n = n + 1 RETURNING n`).bind(day, 'osm:' + h.id),
+  ]);
+  if (rows[1].results[0].n > 60 || rows[0].results[0].n > 600) throw new Error('今天的地圖搜尋次數用完了，明天再試');
+
+  const [lat, lng] = coord(b.lat, b.lng);
+  let box = null; // [西, 北, 東, 南]
+  if (lat != null && !city) box = [lng - 0.035, lat + 0.03, lng + 0.035, lat - 0.03];
+  else if (city) {
+    const key = city + dist;
+    if (!areaBox.has(key)) {
+      const [g] = await nominatim({ q: key, limit: '1' });
+      if (g?.boundingbox) { const [s, n, w, e] = g.boundingbox.map(Number); areaBox.set(key, [w, n, e, s]); }
+      await wait(1100); // 遵守每秒一次
+    }
+    box = areaBox.get(key) || null;
+  }
+  const word = OSM_WORD[q] || q;
+  const list = await nominatim({ q: word, limit: '30', addressdetails: '1', ...(box ? { viewbox: box.join(','), bounded: '1' } : {}) });
+  const out = list.filter((r) => r.name).map((r) => {
+    const a = r.address || {};
+    const addr = [a.city || a.county || a.state, a.city_district || a.suburb || a.town || a.village, a.road, a.house_number ? a.house_number + '號' : '']
+      .filter(Boolean).join('').replace(/^臺灣/, '');
+    const la = r4(r.lat), lo = r4(r.lon);
+    const kind = `${r.type}`;
+    return {
+      name: r.name, address: addr, lat: la, lng: lo, type: OSM_WORD[q] ? q : '',
+      category: (OSM_CAT.find(([re]) => re.test(kind)) || [, OSM_WORD[q] ? ({ 住宿: '民宿' }[q] || q) : '其他'])[1],
+      maps_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.name} ${addr}`.trim())}`,
+    };
+  });
+  if (lat != null) out.sort((x, y) => Math.hypot(x.lat - lat, x.lng - lng) - Math.hypot(y.lat - lat, y.lng - lng));
+  return out.slice(0, 25);
+}
+
 async function googleSearch(env, h, b) {
   const q = str(b.q, 60), city = str(b.city, 10), dist = str(b.district, 10);
   if (!q) throw new Error('請輸入要找什麼');
@@ -299,7 +355,11 @@ export async function handleLife(env, url, { h, me, path, method, body }) {
     const { results } = await db.prepare(`SELECT p.*, a.nickname, f.nickname AS fav_nickname FROM places p
       LEFT JOIN members a ON a.id = p.member_id LEFT JOIN members f ON f.id = p.fav_by
       WHERE p.household_id = ? ORDER BY p.created_at DESC`).bind(h.id).all();
-    return json({ items: results, categories: PLACE_CATS, google: !!env.GOOGLE_MAPS_KEY || env.DEV === '1' });
+    return json({ items: results, categories: PLACE_CATS, google: !!env.GOOGLE_MAPS_KEY });
+  }
+  if (path === '/places/osm' && method === 'POST') {
+    try { return json({ items: await osmSearch(env, h, body) }); }
+    catch (e) { return fail(e.message || '搜尋失敗'); }
   }
   if (path === '/places/search' && method === 'POST') {
     try { return json({ items: await googleSearch(env, h, body) }); }

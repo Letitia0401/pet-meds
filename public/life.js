@@ -458,8 +458,45 @@ function getPos() {
 
 // ---------- 搜尋 Google 地圖 ----------
 const QUICK = ['寵物友善餐廳', '寵物友善咖啡', '動物醫院', '寵物店', '狗狗公園', '寵物友善住宿'];
-const QUICK_CAT = { 寵物友善餐廳: '餐廳', 寵物友善咖啡: '咖啡廳', 動物醫院: '動物醫院', 寵物店: '寵物店', 狗狗公園: '公園', 寵物友善住宿: '民宿' };
+const OSM_QUICK = ['動物醫院', '寵物店', '公園', '咖啡廳', '餐廳', '住宿'];
+const QUICK_CAT = { 公園: '公園', 咖啡廳: '咖啡廳', 餐廳: '餐廳', 住宿: '民宿',  寵物友善餐廳: '餐廳', 寵物友善咖啡: '咖啡廳', 動物醫院: '動物醫院', 寵物店: '寵物店', 狗狗公園: '公園', 寵物友善住宿: '民宿' };
 const srch = { city: null, dist: '', q: '', items: null, busy: false, msg: '' };
+// 搜尋結果畫在地圖上：每個結果一根圖釘，點圖釘可以直接加入
+let srchMap = null, srchPins = [];
+async function mountSearchMap(res, saved, savedName) {
+  const el = C.$('#gs-map');
+  if (!el) return;
+  let L;
+  try { L = await loadLeaflet(); } catch { el.textContent = '地圖載入失敗'; return; }
+  if (!document.body.contains(el)) return;
+  const { esc } = C;
+  srchMap = L.map(el, { zoomControl: false, attributionControl: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(srchMap);
+  srchPins = res.map((r, i) => {
+    if (r.lat == null) return null;
+    const has = saved.has(r.maps_url) || savedName.has(r.name);
+    const icon = L.divIcon({ className: 'pin-wrap', html: `<div class="pin ${has ? 'fav' : ''}"><span>${has ? '✓' : CAT_IC[r.category] || '📍'}</span></div>`, iconSize: [38, 38], iconAnchor: [19, 46], popupAnchor: [0, -40] });
+    return L.marker([r.lat, r.lng], { icon }).addTo(srchMap).bindPopup(`<div class="pop"><b>${esc(r.name)}</b>${r.address ? `<span>${esc(r.address)}</span>` : ''}
+      <div class="pop-btns">${has ? '<span>已在我的地點 ✓</span>' : `<button class="btn sm" data-gadd="${i}">＋ 加入</button>`}<a href="${esc(r.maps_url)}" target="_blank" rel="noopener">Google 地圖</a></div></div>`);
+  });
+  if (myPos && !srch.city) L.circleMarker([myPos.lat, myPos.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#3b82f6', fillOpacity: 1 }).addTo(srchMap);
+  const pts = res.filter((r) => r.lat != null).map((r) => [r.lat, r.lng]);
+  if (pts.length) srchMap.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 });
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-gadd]');
+    if (!b) return;
+    const r = srch.items[+b.dataset.gadd];
+    placeForm(null, { name: r.name, category: r.category, address: r.address, lat: r.lat, lng: r.lng, maps_url: r.maps_url, fav: true });
+  });
+}
+function focusPin(i) {
+  const m = srchPins[i];
+  if (!m || !srchMap) return;
+  C.$('#gs-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  srchMap.setView(m.getLatLng(), Math.max(srchMap.getZoom(), 16));
+  m.openPopup();
+}
+
 function searchSheet() {
   const { esc, state } = C;
   if (srch.city == null) {
@@ -476,10 +513,10 @@ function searchSheet() {
     </div>
     <form class="gs-bar" id="gs-form">
       <input class="input" type="search" id="gs-q" enterkeyhint="search" maxlength="60" placeholder="想找什麼？例：可以帶狗的火鍋" value="${esc(srch.q)}">
-      <button class="btn" type="submit" ${srch.busy ? 'disabled' : ''}>${srch.busy ? '…' : state.places.google ? '搜尋' : '開 Google 地圖'}</button>
+      <button class="btn" type="submit" ${srch.busy ? 'disabled' : ''}>${srch.busy ? '…' : '搜尋'}</button>
     </form>
-    <div class="chips" style="margin-top:8px">${QUICK.map((q) => `<button type="button" class="chip ${srch.q === q ? 'on' : ''}" data-gq="${q}">${q}</button>`).join('')}</div>
-    ${!state.places.google ? `<div class="import-box" style="margin-top:12px">
+    <div class="chips" style="margin-top:8px">${(state.places.google ? QUICK : OSM_QUICK).map((q) => `<button type="button" class="chip ${srch.q === q ? 'on' : ''}" data-gq="${q}">${q}</button>`).join('')}</div>
+    ${!state.places.google ? `<details class="paste-more"><summary>在 Google 地圖找到的店，貼連結加入</summary><div class="import-box" style="margin-top:8px">
       <div class="label">在 Google 地圖找到喜歡的店後</div>
       <div class="hint">按「分享」→「複製連結」，回到這裡按「📋 貼上」就會自動帶入</div>
       <textarea class="input" id="gs-link" rows="2" placeholder="https://maps.app.goo.gl/..."></textarea>
@@ -488,15 +525,16 @@ function searchSheet() {
         <button type="button" class="btn sm" id="gs-read">讀取地點資料</button>
       </div>
       <div class="hint" id="gs-readmsg"></div>
-    </div>` : ''}
+    </div></details>` : ''}
     <div class="gs-results">
+      ${res && res.length ? `<div class="gs-map" id="gs-map"></div>` : ''}
       ${srch.msg ? `<div class="hint" style="margin:8px 2px">${esc(srch.msg)}</div>` : ''}
       ${res ? res.length ? res.map((r, i) => {
         const has = saved.has(r.maps_url) || savedName.has(r.name);
         const d = myPos && r.lat != null ? haversine(myPos, r) : null;
         return `<div class="gs-item">
           <div class="pl-ic">${CAT_IC[r.category] || '📍'}</div>
-          <div class="pl-main">
+          <div class="pl-main" data-gfocus="${i}">
             <div class="pl-name">${esc(r.name)}</div>
             <div class="gs-sub">${esc(r.type || r.category)}${d != null ? `・${d < 1 ? Math.round(d * 1000) + ' 公尺' : d.toFixed(1) + ' 公里'}` : ''}${r.closed ? '・<b class="late-t">暫停營業</b>' : ''}</div>
             <div class="gs-sub">${esc(r.address)}</div>
@@ -506,8 +544,10 @@ function searchSheet() {
       }).join('') : `<div class="empty" style="padding:20px 0"><div class="big">🔍</div><p>找不到，換個關鍵字或區域試試</p></div>` : ''}
     </div>
     <div class="gs-foot">${state.places.google ? '找不到？' : ''}<button type="button" class="link-btn" id="gs-manual">${state.places.google ? '貼上分享連結或自己填' : '沒有連結，自己填'}</button></div>
-    ${state.places.google ? '<p class="gs-credit">搜尋結果來自 Google 地圖</p>' : ''}
+    ${state.places.google ? '<p class="gs-credit">搜尋結果來自 Google 地圖</p>'
+      : `<p class="gs-credit">地圖資料來自 OpenStreetMap，不會標示是否寵物友善，出發前先打電話問問看・<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${srch.q || '寵物友善'} ${srch.city ? srch.city + srch.dist : ''}`)}" target="_blank" rel="noopener">改用 Google 地圖找</a></p>`}
   `);
+  if (res && res.length) mountSearchMap(res, saved, savedName);
   const keep = () => {
     srch.city = C.$('#gs-city').value; srch.dist = C.$('#gs-dist').value; srch.q = C.$('#gs-q').value.trim();
     try { localStorage.setItem('pm.area', JSON.stringify({ city: srch.city, dist: srch.dist })); } catch {}
@@ -517,17 +557,11 @@ function searchSheet() {
   const run = async () => {
     keep();
     if (!srch.q) { C.$('#gs-q').focus(); return; }
-    if (!state.places.google) {
-      // 還沒有 Google 金鑰：直接打開 Google 地圖搜尋（iPhone 會開 Google 地圖 App），找到後再分享連結回來
-      const where = srch.city ? srch.city + srch.dist : '附近';
-      window.open('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${srch.q} ${where}`), '_blank', 'noopener');
-      return;
-    }
     srch.busy = true; srch.msg = ''; searchSheet();
     try {
       if (!srch.city && !myPos) { try { myPos = await getPos(); } catch (e) { srch.msg = e.message + '，可以改選縣市'; } }
       const body = { q: srch.q, city: srch.city, district: srch.dist, ...(!srch.city && myPos ? { lat: myPos.lat, lng: myPos.lng } : {}) };
-      srch.items = (await C.api('/places/search', { method: 'POST', body })).items;
+      srch.items = (await C.api(state.places.google ? '/places/search' : '/places/osm', { method: 'POST', body })).items;
     } catch (e) { srch.items = null; srch.msg = e.message; }
     srch.busy = false;
     if (C.$('#gs-form')) searchSheet();
@@ -539,6 +573,7 @@ function searchSheet() {
     placeForm(null, { name: r.name, category: r.category, address: r.address, lat: r.lat, lng: r.lng, maps_url: r.maps_url, fav: true });
   });
   C.$('#gs-manual').onclick = () => placeForm(null);
+  C.$$('[data-gfocus]').forEach((el) => el.onclick = () => focusPin(+el.dataset.gfocus));
   const readLink = async () => {
     const text = C.$('#gs-link')?.value.trim();
     if (!text) return;
