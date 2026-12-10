@@ -4,6 +4,7 @@ import { install as installLife, viewWalks, viewPlaces, loadWalks, loadPlaces, l
 import { install as installHome, loadTodos, petCards, upcoming, dailyTip, todoForm, repeatText } from '/home.js';
 import { install as installLove, loveTab, loadMemories, loveActions, anniversaryCards } from '/love.js';
 import { install as installAR, arActions } from '/ar.js';
+import { cropPhoto } from '/crop.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -563,8 +564,9 @@ function petForm(pet) {
   $('#pf-rm').onclick = () => { photo = null; paint(); };
   $('#pf-file').onchange = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
-    try { photo = await resizePhoto(file); paint(); } catch { toast('這張照片讀不出來，換一張試試'); }
+    try { const out = await cropPhoto(file); if (out) { photo = out; paint(); } } catch { toast('這張照片讀不出來，換一張試試'); }
   };
   $$('.species button').forEach((b) => b.onclick = () => {
     species = b.dataset.sp;
@@ -591,25 +593,6 @@ function petForm(pet) {
     await refresh();
     toast('已移除');
   };
-}
-
-/** 照片裁成正方形並壓縮成 360px JPEG */
-function resizePhoto(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const S = 360;
-      const side = Math.min(img.naturalWidth, img.naturalHeight);
-      const cv = document.createElement('canvas');
-      cv.width = cv.height = S;
-      cv.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, S, S);
-      URL.revokeObjectURL(url);
-      resolve(cv.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = reject;
-    img.src = url;
-  });
 }
 
 // ---------- 藥物表單 ----------
