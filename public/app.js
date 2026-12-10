@@ -983,8 +983,20 @@ async function disablePush() {
 
 // ---------- 彈出視窗 ----------
 function sheet(html) {
+  // 已經開著就只換內容，不重播滑上來的動畫（不然搜尋時整張會掉下去再彈回來）
+  const open = $('#sheet-root .sheet');
+  if (open) {
+    const same = open.querySelector('h2')?.textContent;
+    open.innerHTML = `<div class="grab"></div>${html}`;
+    if (open.querySelector('h2')?.textContent !== same) open.scrollTop = 0; // 換成別的表單就回到最上面
+    return;
+  }
   $('#sheet-root').innerHTML = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`;
-  $('.sheet-bg').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-bg')) closeSheet(); });
+  // 只有「按下」和「放開」都在背景上才關掉，避免鍵盤收起、畫面位移時誤觸
+  const bg = $('.sheet-bg');
+  let downOnBg = false;
+  bg.addEventListener('pointerdown', (e) => { downOnBg = e.target === bg; });
+  bg.addEventListener('click', (e) => { if (e.target === bg && downOnBg) closeSheet(); downOnBg = false; });
 }
 function closeSheet() { $('#sheet-root').innerHTML = ''; render(); }
 
